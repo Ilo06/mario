@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type Direction = 'up' | 'down' | 'left' | 'right';
@@ -46,11 +46,25 @@ function ActionButton({
 const STEP = 12;
 const DOT_SIZE = 16;
 const SCREEN_BORDER = 3;
+const JUMP_HEIGHT = 50;
 
 export default function ConsoleScreen() {
   const [lastInput, setLastInput] = useState('—');
   const [x, setX] = useState(0);
   const [screenWidth, setScreenWidth] = useState(0);
+
+  const [jumpY] = useState(() => new Animated.Value(0));
+  const [isJumping, setIsJumping] = useState(false);
+
+  const handleJump = (label: string) => {
+    setLastInput(label);
+    if (isJumping) return;
+    setIsJumping(true);
+    Animated.sequence([
+      Animated.timing(jumpY, { toValue: -JUMP_HEIGHT, duration: 200, useNativeDriver: true }),
+      Animated.timing(jumpY, { toValue: 0, duration: 200, useNativeDriver: true }),
+    ]).start(() => setIsJumping(false));
+  };
 
   const handleDirection = (d: Direction) => {
     setLastInput(d);
@@ -71,7 +85,7 @@ export default function ConsoleScreen() {
             <View
               style={styles.screen}
               onLayout={(e) => setScreenWidth(e.nativeEvent.layout.width)}>
-              <View style={[styles.dot, { transform: [{ translateX: x }] }]} />
+              <Animated.View style={[styles.dot, { transform: [{ translateX: x }, { translateY: jumpY }] }]} />
             </View>
             <Text style={styles.lastInput}>Last input : {lastInput}</Text>
           </View>
@@ -87,7 +101,7 @@ export default function ConsoleScreen() {
 
             <View style={styles.actions}>
               <ActionButton label="B" onPress={setLastInput} style={styles.buttonB} />
-              <ActionButton label="A" onPress={setLastInput} style={styles.buttonA} />
+              <ActionButton label="A" onPress={handleJump} style={styles.buttonA} />
             </View>
           </View>
         </View>
