@@ -1,4 +1,3 @@
-import { Image } from 'expo-image';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -44,54 +43,51 @@ function ActionButton({
   );
 }
 
+const STEP = 12;
+const DOT_SIZE = 16;
+const SCREEN_BORDER = 3;
+
 export default function ConsoleScreen() {
   const [lastInput, setLastInput] = useState('—');
+  const [x, setX] = useState(0);
+  const [screenWidth, setScreenWidth] = useState(0);
+
+  const handleDirection = (d: Direction) => {
+    setLastInput(d);
+    const max = Math.max(0, screenWidth / 2 - DOT_SIZE / 2 - SCREEN_BORDER);
+    if (d === 'left') {
+      setX((prev) => Math.max(prev - STEP, -max));
+    } else if (d === 'right') {
+      setX((prev) => Math.min(prev + STEP, max));
+    }
+  };
 
   return (
     <View style={styles.root}>
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.console}>
           <View style={styles.screenBezel}>
-            <Text style={styles.bezelText}>DOT MATRIX WITH STEREO SOUND</Text>
-            <View style={styles.screen}>
-              <Image
-                source={require('@/assets/images/game-screen.png')}
-                style={styles.gameImage}
-                contentFit="cover"
-              />
+            {/* <Text style={styles.bezelText}>DOT MATRIX WITH STEREO SOUND</Text> */}
+            <View
+              style={styles.screen}
+              onLayout={(e) => setScreenWidth(e.nativeEvent.layout.width)}>
+              <View style={[styles.dot, { transform: [{ translateX: x }] }]} />
             </View>
             <Text style={styles.lastInput}>Last input : {lastInput}</Text>
           </View>
 
           <View style={styles.controls}>
             <View style={styles.dpad}>
-              <DPadButton direction="up" onPress={setLastInput} style={styles.dpadUp} />
-              <DPadButton direction="left" onPress={setLastInput} style={styles.dpadLeft} />
+              <DPadButton direction="up" onPress={handleDirection} style={styles.dpadUp} />
+              <DPadButton direction="left" onPress={handleDirection} style={styles.dpadLeft} />
               <View style={styles.dpadCenter} />
-              <DPadButton direction="right" onPress={setLastInput} style={styles.dpadRight} />
-              <DPadButton direction="down" onPress={setLastInput} style={styles.dpadDown} />
+              <DPadButton direction="right" onPress={handleDirection} style={styles.dpadRight} />
+              <DPadButton direction="down" onPress={handleDirection} style={styles.dpadDown} />
             </View>
 
             <View style={styles.actions}>
               <ActionButton label="B" onPress={setLastInput} style={styles.buttonB} />
               <ActionButton label="A" onPress={setLastInput} style={styles.buttonA} />
-            </View>
-          </View>
-
-          <View style={styles.menuButtons}>
-            <View style={styles.pillWrapper}>
-              <Pressable
-                onPress={() => setLastInput('SELECT')}
-                style={({ pressed }) => [styles.pill, pressed && styles.pillPressed]}
-              />
-              <Text style={styles.pillLabel}>SELECT</Text>
-            </View>
-            <View style={styles.pillWrapper}>
-              <Pressable
-                onPress={() => setLastInput('START')}
-                style={({ pressed }) => [styles.pill, pressed && styles.pillPressed]}
-              />
-              <Text style={styles.pillLabel}>START</Text>
             </View>
           </View>
         </View>
@@ -121,7 +117,7 @@ const styles = StyleSheet.create({
     maxHeight: 760,
     backgroundColor: '#c8c4b8',
     borderRadius: 18,
-    borderBottomRightRadius: 80,
+    borderBottomRightRadius: 18,
     paddingHorizontal: 20,
     paddingTop: 22,
     paddingBottom: 24,
@@ -132,7 +128,7 @@ const styles = StyleSheet.create({
   screenBezel: {
     backgroundColor: '#5a5d6b',
     borderRadius: 12,
-    borderBottomRightRadius: 36,
+    borderBottomRightRadius: 12,
     padding: 14,
     alignItems: 'center',
     gap: 8,
@@ -146,11 +142,19 @@ const styles = StyleSheet.create({
   screen: {
     width: '100%',
     aspectRatio: 256 / 224,
-    backgroundColor: '#000',
+    backgroundColor: '#8b8c94',
     borderRadius: 4,
     overflow: 'hidden',
     borderWidth: 3,
     borderColor: '#2b2d36',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dot: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#e11d2e',
   },
   gameImage: {
     width: '100%',
@@ -164,9 +168,10 @@ const styles = StyleSheet.create({
 
   // Contrôles
   controls: {
+    flex: 1,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     paddingHorizontal: 4,
   },
 
@@ -247,47 +252,14 @@ const styles = StyleSheet.create({
     height: 52,
     borderRadius: 26,
     backgroundColor: '#a8123e',
-    borderBottomWidth: 4,
-    borderBottomColor: '#6e0b28',
   },
   actionPressed: {
     transform: [{ translateY: 2 }],
-    borderBottomWidth: 2,
     backgroundColor: '#8f0f35',
   },
   actionLabel: {
     color: '#3b3d70',
     fontWeight: '800',
     fontSize: 14,
-  },
-
-  // Start / Select
-  menuButtons: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 28,
-    transform: [{ rotate: '-20deg' }],
-    marginTop: 4,
-  },
-  pillWrapper: {
-    alignItems: 'center',
-    gap: 4,
-  },
-  pill: {
-    width: 48,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: '#8b8c94',
-    borderBottomWidth: 2,
-    borderBottomColor: '#62636b',
-  },
-  pillPressed: {
-    backgroundColor: '#74757c',
-  },
-  pillLabel: {
-    color: '#3b3d70',
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 1,
   },
 });
