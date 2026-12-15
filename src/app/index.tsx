@@ -1,25 +1,37 @@
-import { useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type Direction = 'up' | 'down' | 'left' | 'right';
 
 function DPadButton({
   direction,
-  onPress,
+  onPressIn,
+  onPressOut,
   style,
 }: {
   direction: Direction;
-  onPress: (d: Direction) => void;
+  onPressIn: (d: Direction) => void;
+  onPressOut: (d: Direction) => void;
   style: object;
 }) {
+  const [pressed, setPressed] = useState(false);
   const arrows: Record<Direction, string> = { up: '▲', down: '▼', left: '◀', right: '▶' };
+  const release = () => {
+    setPressed(false);
+    onPressOut(direction);
+  };
   return (
-    <Pressable
-      onPress={() => onPress(direction)}
-      style={({ pressed }) => [styles.dpadArm, style, pressed && styles.dpadPressed]}>
+    <View
+      onTouchStart={() => {
+        setPressed(true);
+        onPressIn(direction);
+      }}
+      onTouchEnd={release}
+      onTouchCancel={release}
+      style={[styles.dpadArm, style, pressed && styles.dpadPressed]}>
       <Text style={styles.dpadArrow}>{arrows[direction]}</Text>
-    </Pressable>
+    </View>
   );
 }
 
@@ -32,49 +44,124 @@ function ActionButton({
   onPress: (l: string) => void;
   style?: object;
 }) {
+  const [pressed, setPressed] = useState(false);
   return (
     <View style={[styles.actionWrapper, style]}>
-      <Pressable
-        onPress={() => onPress(label)}
-        style={({ pressed }) => [styles.actionButton, pressed && styles.actionPressed]}
+      <View
+        onTouchStart={() => {
+          setPressed(true);
+          onPress(label);
+        }}
+        onTouchEnd={() => setPressed(false)}
+        onTouchCancel={() => setPressed(false)}
+        style={[styles.actionButton, pressed && styles.actionPressed]}
       />
       <Text style={styles.actionLabel}>{label}</Text>
     </View>
   );
 }
 
-const STEP = 12;
-const DOT_SIZE = 16;
+const LEVEL = [
+  '................',
+  '................',
+  '................',
+  '................',
+  '................',
+  '................',
+  '................',
+  '............###.',
+  '.......#..#.....',
+  '.......######...',
+  '............#...',
+  '...##...........',
+  '................',
+  '################',
+];
+const COLS = LEVEL[0].length;
+
+const SIZE = 0.8;
+const SPEED = 5;
+const GRAVITY = 30;
+const JUMP_SPEED = 12;
 const SCREEN_BORDER = 3;
-const JUMP_HEIGHT = 50;
+
+type Player = { x: number; y: number; vy: number; onGround: boolean };
+
+const START: Player = { x: 1, y: 13 - SIZE, vy: 0, onGround: true };
+
+function hits(x: number, y: number) {
+  for (let row = Math.floor(y); row <= Math.floor(y + SIZE - 0.001); row++) {
+    for (let col = Math.floor(x); col <= Math.floor(x + SIZE - 0.001); col++) {
+      if (LEVEL[row]?.[col] === '#') return true;
+    }
+  }
+  return false;
+}
+
+function step(p: Player, dir: number, dt: number): Player {
+  let x = Math.min(Math.max(p.x + dir * SPEED * dt, 0), COLS - SIZE);
+  if (hits(x, p.y)) {
+    x = dir > 0 ? Math.floor(x + SIZE) - SIZE : Math.floor(x) + 1;
+  }
+
+  let vy = p.vy + GRAVITY * dt;
+  let y = p.y + vy * dt;
+  let onGround = false;
+  if (hits(x, y)) {
+    if (vy > 0) {
+      y = Math.floor(y + SIZE) - SIZE;
+      onGround = true;
+    } else {
+      y = Math.floor(y) + 1;
+    }
+    vy = 0;
+  }
+  return { x, y, vy, onGround };
+}
 
 export default function ConsoleScreen() {
   const [lastInput, setLastInput] = useState('—');
-  const [x, setX] = useState(0);
   const [screenWidth, setScreenWidth] = useState(0);
+  const [player, setPlayer] = useState(START);
+  const playerRef = useRef(START);
+  const dirRef = useRef(0);
 
-  const [jumpY] = useState(() => new Animated.Value(0));
-  const [isJumping, setIsJumping] = useState(false);
+  useEffect(() => {
+    let frame: number;
+    let last: number | null = null;
+    const loop = (time: number) => {
+      const dt = last === null ? 0 : Math.min((time - last) / 1000, 1 / 30);
+      last = time;
+      if (dt > 0) {
+        playerRef.current = step(playerRef.current, dirRef.current, dt);
+        setPlayer(playerRef.current);
+      }
+      frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  const handlePressIn = (d: Direction) => {
+    setLastInput(d);
+    if (d === 'left') dirRef.current = -1;
+    if (d === 'right') dirRef.current = 1;
+  };
+
+  const handlePressOut = (d: Direction) => {
+    if (d === 'left' && dirRef.current === -1) dirRef.current = 0;
+    if (d === 'right' && dirRef.current === 1) dirRef.current = 0;
+  };
 
   const handleJump = (label: string) => {
     setLastInput(label);
-    if (isJumping) return;
-    setIsJumping(true);
-    Animated.sequence([
-      Animated.timing(jumpY, { toValue: -JUMP_HEIGHT, duration: 200, useNativeDriver: true }),
-      Animated.timing(jumpY, { toValue: 0, duration: 200, useNativeDriver: true }),
-    ]).start(() => setIsJumping(false));
-  };
-
-  const handleDirection = (d: Direction) => {
-    setLastInput(d);
-    const max = Math.max(0, screenWidth / 2 - DOT_SIZE / 2 - SCREEN_BORDER);
-    if (d === 'left') {
-      setX((prev) => Math.max(prev - STEP, -max));
-    } else if (d === 'right') {
-      setX((prev) => Math.min(prev + STEP, max));
+    const p = playerRef.current;
+    if (p.onGround) {
+      playerRef.current = { ...p, vy: -JUMP_SPEED, onGround: false };
     }
   };
+
+  const tile = Math.max(0, screenWidth - SCREEN_BORDER * 2) / COLS;
 
   return (
     <View style={styles.root}>
@@ -85,18 +172,42 @@ export default function ConsoleScreen() {
             <View
               style={styles.screen}
               onLayout={(e) => setScreenWidth(e.nativeEvent.layout.width)}>
-              <Animated.View style={[styles.dot, { transform: [{ translateX: x }, { translateY: jumpY }] }]} />
+              {LEVEL.flatMap((line, row) =>
+                [...line].map((cell, col) =>
+                  cell === '#' ? (
+                    <View
+                      key={`${row}-${col}`}
+                      style={[
+                        styles.block,
+                        { left: col * tile, top: row * tile, width: tile, height: tile },
+                      ]}
+                    />
+                  ) : null,
+                ),
+              )}
+              <View
+                style={[
+                  styles.dot,
+                  {
+                    left: player.x * tile,
+                    top: player.y * tile,
+                    width: SIZE * tile,
+                    height: SIZE * tile,
+                    borderRadius: (SIZE * tile) / 2,
+                  },
+                ]}
+              />
             </View>
             <Text style={styles.lastInput}>Last input : {lastInput}</Text>
           </View>
 
           <View style={styles.controls}>
             <View style={styles.dpad}>
-              <DPadButton direction="up" onPress={handleDirection} style={styles.dpadUp} />
-              <DPadButton direction="left" onPress={handleDirection} style={styles.dpadLeft} />
+              <DPadButton direction="up" onPressIn={handlePressIn} onPressOut={handlePressOut} style={styles.dpadUp} />
+              <DPadButton direction="left" onPressIn={handlePressIn} onPressOut={handlePressOut} style={styles.dpadLeft} />
               <View style={styles.dpadCenter} />
-              <DPadButton direction="right" onPress={handleDirection} style={styles.dpadRight} />
-              <DPadButton direction="down" onPress={handleDirection} style={styles.dpadDown} />
+              <DPadButton direction="right" onPressIn={handlePressIn} onPressOut={handlePressOut} style={styles.dpadRight} />
+              <DPadButton direction="down" onPressIn={handlePressIn} onPressOut={handlePressOut} style={styles.dpadDown} />
             </View>
 
             <View style={styles.actions}>
@@ -161,13 +272,15 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 3,
     borderColor: '#2b2d36',
-    alignItems: 'center',
-    justifyContent: 'center',
+  },
+  block: {
+    position: 'absolute',
+    backgroundColor: '#5a3b28',
+    borderWidth: 1,
+    borderColor: '#2b2d36',
   },
   dot: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
+    position: 'absolute',
     backgroundColor: '#e11d2e',
   },
   gameImage: {
